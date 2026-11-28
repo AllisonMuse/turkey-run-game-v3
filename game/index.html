@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Gobble Run 3D — The Night Before Dinner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1230; font-family: Georgia, 'Times New Roman', serif; }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .overlay { position: fixed; inset: 0; display: none; }
+  .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #ffe9b0; background: rgba(20, 12, 40, 0.82); border: 2px solid #c98a3c; border-radius: 14px; padding: 28px 36px; max-width: 660px; }
+  .panel h1 { font-size: 52px; letter-spacing: 2px; color: #ffd94a; text-shadow: 0 3px 0 #7a3a10; }
+  .panel h2 { font-size: 34px; color: #ffd94a; }
+  .panel p { margin: 10px 0; font-size: 17px; line-height: 1.5; color: #f2e2c0; }
+  .panel .small { font-size: 14px; color: #c9b48a; }
+  .panel .keys { margin-top: 14px; font-size: 15px; color: #ffd94a; line-height: 1.9; }
+  .panel button { margin-top: 16px; font-family: inherit; font-size: 18px; padding: 10px 26px; border-radius: 10px; border: 2px solid #c98a3c; background: #ffd94a; color: #4a2c10; cursor: pointer; }
+  .panel button:hover { background: #ffe98a; }
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; color: #ffe9b0; font-size: 16px; }
+  #hud .top-left { position: absolute; top: 14px; left: 16px; text-shadow: 0 2px 3px rgba(0,0,0,0.8); }
+  #hud .top-right { position: absolute; top: 14px; right: 16px; text-align: right; text-shadow: 0 2px 3px rgba(0,0,0,0.8); }
+  #hud .top-center { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: bold; text-shadow: 0 2px 3px rgba(0,0,0,0.8); }
+  #hud .top-center .weather { display: block; font-size: 13px; font-weight: normal; color: #d8c090; }
+  .bar { width: 150px; height: 10px; background: rgba(0,0,0,0.55); border-radius: 5px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; }
+  .bar-label { font-size: 12px; color: #d8c090; margin-top: 6px; }
+  #hud-hearts { font-size: 22px; letter-spacing: 2px; }
+  #hud-hidden { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); font-size: 30px; color: #7ab85a; text-shadow: 0 2px 4px #000; display: none; }
+  #hud-sprint { position: absolute; top: 46%; left: 50%; transform: translateX(-50%); font-size: 18px; color: #ffd94a; text-shadow: 0 2px 4px #000; display: none; }
+  #hud-gust { position: absolute; top: 52%; left: 50%; transform: translateX(-50%); font-size: 22px; color: #ffb45a; text-shadow: 0 2px 4px #000; display: none; }
+  #hud-net { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 22px; color: #ff6a5a; text-shadow: 0 2px 4px #000; display: none; }
+  #gobble-btn { position: fixed; right: 22px; bottom: 22px; width: 110px; height: 110px; border-radius: 50%; border: 3px solid #c98a3c; background: radial-gradient(circle at 35% 30%, #ffe98a, #e8963c); color: #4a2c10; font-family: inherit; font-size: 20px; font-weight: bold; cursor: pointer; pointer-events: auto; display: none; }
+  #gobble-btn:active { transform: scale(0.94); }
+  #toast { position: fixed; bottom: 150px; left: 50%; transform: translateX(-50%); background: rgba(20,12,40,0.85); border: 1px solid #c98a3c; color: #ffe9b0; padding: 10px 22px; border-radius: 20px; font-size: 16px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #hit-flash { position: fixed; inset: 0; background: #e84a4a; opacity: 0; pointer-events: none; }
+  /* Shop */
+  .shop-row { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; margin: 6px 0; background: rgba(255,217,74,0.08); border: 1px solid #6e5230; border-radius: 8px; cursor: pointer; font-size: 15px; }
+  .shop-row:hover { background: rgba(255,217,74,0.2); }
+  .shop-key { background: #ffd94a; color: #4a2c10; border-radius: 5px; padding: 2px 8px; font-weight: bold; }
+  .shop-name { font-weight: bold; color: #ffd94a; min-width: 130px; }
+  .shop-level { color: #ffd94a; }
+  .shop-desc { flex: 1; color: #f2e2c0; font-size: 13px; }
+  .shop-cost { color: #ffd94a; font-weight: bold; white-space: nowrap; }
+  #testout { position: fixed; left: 0; bottom: 0; font-size: 1px; color: transparent; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div id="hud">
+  <div class="top-left">
+    <div id="hud-score">Score 0</div>
+    <div id="hud-dist">0 m</div>
+    <div id="hud-hearts">♥♥♥</div>
+    <div class="bar-label">Stamina</div>
+    <div class="bar"><div id="hud-stamina" style="width:100%;background:#ffd94a"></div></div>
+    <div class="bar-label"><span id="hud-fury-label">Fury</span></div>
+    <div class="bar"><div id="hud-fury" style="width:0%;background:#c98a3c"></div></div>
+  </div>
+  <div class="top-center"><span id="hud-stage">The Farmyard</span><span class="weather" id="hud-weather">Dusk Breeze</span></div>
+  <div class="top-right">
+    <div id="hud-feathers">◆ 0/9</div>
+    <div id="hud-corn">🌽 0</div>
+    <div id="hud-bell">🔔 90s</div>
+    <div class="bar-label"><span id="hud-farmer-label">Farmer</span></div>
+    <div class="bar"><div id="hud-farmer" style="width:20%;background:#7ab85a"></div></div>
+  </div>
+  <div id="hud-hidden">HIDDEN 🌿</div>
+  <div id="hud-sprint">SPRINTING 💨</div>
+  <div id="hud-gust">💨 GUST!</div>
+  <div id="hud-net">🕸️ NET INCOMING — MOVE!</div>
+</div>
+
+<button id="gobble-btn">GOBBLE!</button>
+<div id="toast"></div>
+<div id="hit-flash"></div>
+
+<div id="title-screen" class="overlay">
+  <div class="panel">
+    <h1>GOBBLE RUN 3D</h1>
+    <p><i>The Night Before Dinner</i></p>
+    <p>Thanksgiving is tomorrow, and Pip is on the menu. Run the farmyard, slip through the cornfield, survive the kitchen yard — and reach the gate before the dinner bell rings.</p>
+    <p>Farmer Bramwell is behind you with his net. Biscuit the dog is ahead — and now the two of them hunt together. The oven glows. The weather turns. Run.</p>
+    <div class="keys">← → / A D — switch lanes &nbsp;·&nbsp; SPACE — jump, again to flap<br>↓ / S — duck &amp; hide in the bushes &nbsp;·&nbsp; SHIFT — sprint<br>G — Turkey Fury when the meter is full &nbsp;·&nbsp; P — pause &nbsp;·&nbsp; M — mute<br>Click left / right — steer &nbsp;·&nbsp; GOBBLE button — scare the farmer back</div>
+    <p class="small">Collect corn 🌽 for the shop, golden feathers ◆ for glory. Chain corn for combos, fill the Fury meter with gobbles and near misses — and never let the farmer catch up.</p>
+    <p class="small">Press ENTER or SPACE to run</p>
+  </div>
+</div>
+
+<div id="intro-card" class="overlay">
+  <div class="panel">
+    <h2 id="intro-title">The Farmyard</h2>
+    <p id="intro-sub"></p>
+    <p class="small" id="intro-weather"></p>
+    <p class="small">Press SPACE to run</p>
+  </div>
+</div>
+
+<div id="shop-screen" class="overlay">
+  <div class="panel">
+    <h2>Between Stages — Pip's Shop</h2>
+    <p id="shop-corn">Your corn: 🌽 0</p>
+    <div id="shop-list"></div>
+    <p class="small">Press 1–8 or click to buy · ENTER to run on</p>
+  </div>
+</div>
+
+<div id="end-screen" class="overlay">
+  <div class="panel">
+    <h2 id="end-title">FREEDOM!</h2>
+    <p id="end-reason"></p>
+    <p id="end-stats"></p>
+    <p class="small" id="end-continue">Run again (Enter)</p>
+  </div>
+</div>
+
+<div id="pause-screen" class="overlay">
+  <div class="panel">
+    <h2>Paused</h2>
+    <p class="small">Press P or ENTER to keep running</p>
+  </div>
+</div>
+
+<div id="testout"></div>
+
+<script src="./vendor/three.min.js"></script>
+<script src="./src/config.js"></script>
+<script src="./src/random.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/art.js"></script>
+<script src="./src/particles.js"></script>
+<script src="./src/world.js"></script>
+<script src="./src/player.js"></script>
+<script src="./src/chaser.js"></script>
+<script src="./src/camera.js"></script>
+<script src="./src/hud.js"></script>
+<script src="./src/game.js"></script>
+<script src="./src/shots.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>
